@@ -1,0 +1,19 @@
+1. Configuración inicial (una sola vez por proyecto)
+Cuando abrís un proyecto nuevo por primera vez:
+    1. Abrí la carpeta del proyecto en VS Code.
+    2. Verificá que tenga Git inicializado:
+        git status
+    Si dice que no es un repositorio:
+    git init
+    3. Verificá que esté conectado a su repositorio de GitHub:
+        git remote -v
+    Si no tiene remoto, configurás la URL correspondiente:
+        git remote add origin https://github.com/USUARIO/REPOSITORIO.git
+    
+
+    2. Trabajo diario (siempre igual)
+Cada vez que abrís un proyecto, modificás archivos y querés subirlos a GitHub, ejecutás:
+        git add .
+        git commit -m "Actualizacion del proyecto"
+        git push
+
