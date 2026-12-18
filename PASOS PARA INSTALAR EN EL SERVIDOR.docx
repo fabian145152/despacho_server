@@ -1,0 +1,91 @@
+1_ DESPUES DE INSTALAR EL PROGRAMA Y LA BASE DE DATOS,
+CREAR UNA TAREA PROGRAMADA CADA 5 MINUTOS PARA BORRAR LOS MOVILES INACTIVOS.
+
+Paso 2: Crear la tarea programada cada 5 minutos
+Abrí Programador de tareas (Win + R → escribí taskschd.msc → Enter) como Administrador.
+
+En el panel derecho, hacé clic en "Crear tarea..." (no "Crear tarea básica", así podés configurar todo de una).
+
+Pestaña General:
+
+Nombre: Limpiar choferes inactivos - Despacho
+
+Marcá "Ejecutar tanto si el usuario inició sesión como si no".
+
+Marcá "Ejecutar con los privilegios más altos".
+
+Configurar para: Windows 10 / Windows 11 (o dejá el que está).
+
+Pestaña Desencadenadores:
+
+Clic en "Nuevo...".
+
+En "Iniciar la tarea": elegí "Según una programación".
+
+En "Configuración": "Una vez".
+
+En "Iniciar": poné una fecha/hora actual (por ejemplo hoy a la hora actual).
+
+Marcá "Repetir tarea cada:" → 5 minutos.
+
+En "Durante": elegí "Indefinidamente".
+
+Aceptar.
+
+Pestaña Acciones:
+
+Clic en "Nuevo...".
+
+Acción: "Iniciar un programa".
+
+Programa o script:
+
+text
+D:\xampp\php\php.exe
+Agregar argumentos (opcional):
+
+text
+D:\xampp\htdocs\despacho_server\limpiar_inactivos.php
+Iniciar en (opcional):
+
+text
+D:\xampp\htdocs\despacho_server
+Aceptar.
+
+Pestaña Configuración:
+
+Desmarcá "Detener la tarea si se ejecuta durante más de..." (o poné un valor alto).
+
+Marcá "Si la tarea falla, reiniciar cada:" → 
+1 minuto
+, y "Intentar reiniciar hasta:" → 3 veces.
+
+Aceptar.
+
+En la ventana principal, cuando te pida la contraseña del usuario Administrador, ingresala.
+
+Guardá la tarea.
+
+Paso 3: Verificar que la tarea quedó bien
+En PowerShell (como Administrador):
+
+powershell
+schtasks /query /tn "Limpiar choferes inactivos" /v /fo list
+Fijate que aparezca:
+
+Estado: Listo (o Running si ya se ejecutó).
+
+Repetir: Cada 5 minutos.
+
+Próxima hora de ejecución: dentro de los próximos 5 minutos.
+
+También podés probar ejecutarla manualmente ahora:
+
+powershell
+schtasks /run /tn "Limpiar choferes inactivos - Despacho"
+Y verificar en la base de datos que los choferes fantasmas se limpiaron:
+
+sql
+SELECT movil, logeado, activo, ultima_actividad
+FROM choferes
+WHERE logeado = 1 OR activo = 1;
