@@ -3,13 +3,12 @@
 // ============================================================
 // CARGAR CONFIGURACIÓN DE TIEMPOS (SOLO LA CONFIGURACIÓN, NO LA INTERFAZ)
 // ============================================================
-//$config_file = __DIR__ . '/../php/00_administracion/seteos/min_diferido_config.php';
-$config_file = __DIR__ . '/00_administracion/seteos/min_diferido_config.php';
+// Ruta correcta al config (ajustá según dónde esté realmente)
+$config_file = __DIR__ . '/../php/00_administracion/seteos/min_diferido_config.php';
 if (file_exists($config_file)) {
     include_once $config_file;
 }
 
-// Definir valores por defecto si no existen (SOLO PARA USO INTERNO)
 if (!defined('MIN_DIFERIDO')) {
     define('MIN_DIFERIDO', 60);
 }
@@ -17,33 +16,38 @@ if (!defined('TIEMPO_AIR')) {
     define('TIEMPO_AIR', 30);
 }
 
-// 🔴 ESTABLECER ZONA HORARIA DE ARGENTINA PARA TODO EL SISTEMA
 date_default_timezone_set('America/Argentina/Buenos_Aires');
 
-// ... resto del código (conexion, funciones, etc.)
-// ============================================================
-// FUNCIÓN PARA ACTUALIZAR VIAJES DIFERIDOS A PENDIENTE
-// ============================================================
 function actualizarDiferidosAPendientes()
 {
     $conn = conexion();
 
-    // Usar el valor de MIN_DIFERIDO
-    $min_diferido = defined('MIN_DIFERIDO') ? MIN_DIFERIDO : 60;
-
-    // Calcular el tiempo límite (hora actual + minutos de anticipación)
+    $min_diferido = defined('MIN_DIFERIDO') ? (int)MIN_DIFERIDO : 60;
     $fecha_limite = date('Y-m-d H:i:s', strtotime("+$min_diferido minutes"));
 
-    // Actualizar viajes diferidos cuya fecha/hora está dentro del margen
-    $stmt = $conn->prepare("UPDATE viajes_despacho 
-                            SET estado = 'Pendiente' 
-                            WHERE estado = 'Diferido' 
-                            AND CONCAT(fecha, ' ', hora) <= ?");
+    $sql = "
+        UPDATE viajes_despacho 
+        SET estado = 'Pendiente' 
+        WHERE estado = 'Diferido' 
+          AND fecha IS NOT NULL 
+          AND hora IS NOT NULL 
+          AND hora <> ''
+          AND STR_TO_DATE(
+                CONCAT(fecha, ' ', 
+                       CASE 
+                           WHEN CHAR_LENGTH(hora) = 5 THEN CONCAT(hora, ':00')
+                           ELSE hora
+                       END
+                ), 
+                '%Y-%m-%d %H:%i:%s'
+              ) <= ?
+    ";
+
+    $stmt = $conn->prepare($sql);
     $stmt->execute([$fecha_limite]);
 
     return $stmt->rowCount();
 }
-
 
 // Ejecutar la actualización al cargar la página
 $viajes_actualizados = actualizarDiferidosAPendientes();
@@ -961,8 +965,7 @@ function obtenerViajes($filtro = 'todos')
             break;
     }
 
-    $sql .= " ORDER BY fecha DESC, hora DESC";
-
+    $sql .= " ORDER BY fecha DESC, CAST(hora AS TIME) DESC";
     $stmt = $conn->prepare($sql);
     $stmt->execute();
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -970,7 +973,7 @@ function obtenerViajes($filtro = 'todos')
 
 function obtenerViajePorId($id)
 {
-    global $db;
+    $db = conexion();
     $stmt = $db->prepare("SELECT * FROM viajes_despacho WHERE id = ?");
     $stmt->execute([$id]);
     return $stmt->fetch(PDO::FETCH_ASSOC);
@@ -1184,4 +1187,98 @@ function limpiar_choferes_inactivos($pdo, $segundos = 90)
     $stmt->bindParam(':segundos', $segundos, PDO::PARAM_INT);
     $stmt->execute();
     return $stmt->rowCount();
+}
+
+// ============================================================
+// GENERAR VIAJES REPETIDOS
+// ============================================================
+function generarViajesRepetidos($viajePadreId, $tipo, $diasPersonalizados, $fechaHasta)
+{
+    $conn = conexion();
+
+    $stmt = $conn->prepare("SELECT * FROM viajes_despacho WHERE id = ?");
+    $stmt->execute([$viajePadreId]);
+    $padre = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$padre) return 0;
+
+    $fechaInicio = new DateTime($padre['fecha']);
+    $fechaFin = new DateTime($fechaHasta);
+    $fechaFin->setTime(23, 59, 59);
+
+    // Arrancamos desde el día siguiente al viaje original
+    $fechaInicio->modify('+1 day');
+
+    $contador = 0;
+
+    while ($fechaInicio <= $fechaFin) {
+        $diaSemana = (int)$fechaInicio->format('N'); // 1=Lunes ... 7=Domingo
+        $coincide = false;
+
+        switch ($tipo) {
+            case 'todos':
+                $coincide = true;
+                break;
+            case 'lv':
+                $coincide = ($diaSemana >= 1 && $diaSemana <= 5);
+                break;
+            case 'finde':
+                $coincide = ($diaSemana == 6 || $diaSemana == 7);
+                break;
+            case 'personalizado':
+                $dias = array_map('intval', explode(',', $diasPersonalizados));
+                $coincide = in_array($diaSemana, $dias);
+                break;
+        }
+
+        if ($coincide) {
+            $sql = "INSERT INTO viajes_despacho (
+                cel_pasaj, nombre_pasaj, direccion_origen, direccion_destino,
+                puntos_paso, obs_pasaj, obs_operador, estado,
+                fecha, hora, categoria_movil,
+                origen_lat, origen_lng, destino_lat, destino_lng,
+                cc, id_cc, id_autorizante,
+                repetir_tipo, repetir_dias, repetir_hasta, viaje_padre_id
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, 'Diferido',
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            )";
+
+            $stmtIns = $conn->prepare($sql);
+            $stmtIns->execute([
+                $padre['cel_pasaj'],
+                $padre['nombre_pasaj'],
+                $padre['direccion_origen'],
+                $padre['direccion_destino'],
+                $padre['puntos_paso'],
+                $padre['obs_pasaj'],
+                $padre['obs_operador'],
+                $fechaInicio->format('Y-m-d'),
+                $padre['hora'],
+                $padre['categoria_movil'],
+                $padre['origen_lat'],
+                $padre['origen_lng'],
+                $padre['destino_lat'],
+                $padre['destino_lng'],
+                $padre['cc'],
+                $padre['id_cc'],
+                $padre['id_autorizante'],
+                $tipo,
+                $diasPersonalizados,
+                $fechaHasta,
+                $viajePadreId
+            ]);
+            $contador++;
+        }
+
+        $fechaInicio->modify('+1 day');
+    }
+
+    // Guardar configuración en el viaje padre
+    $stmtUpd = $conn->prepare("UPDATE viajes_despacho 
+        SET repetir_tipo = ?, repetir_dias = ?, repetir_hasta = ? 
+        WHERE id = ?");
+    $stmtUpd->execute([$tipo, $diasPersonalizados, $fechaHasta, $viajePadreId]);
+
+    return $contador;
 }

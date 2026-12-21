@@ -142,7 +142,7 @@ function obtenerViajesFiltrados($filtro = 'pendiente')
             break;
     }
 
-    $sql .= " ORDER BY fecha DESC, hora DESC";
+    $sql .= " ORDER BY fecha ASC, CAST(hora AS TIME) ASC";
 
     $stmt = $conn->prepare($sql);
     $stmt->execute();
@@ -893,9 +893,11 @@ $viajes = obtenerViajesFiltrados($filtro_estado);
         }
 
         .col-fe-tiempo {
-            width: 70px;
+            width: 95px;
+            min-width: 95px;
             text-align: center;
             font-weight: bold;
+            white-space: nowrap;
         }
 
         .col-obs {
@@ -1193,7 +1195,7 @@ $viajes = obtenerViajesFiltrados($filtro_estado);
                         <tr>
                             <th class="col-id">Viaje N°</th>
                             <th class="col-pasajero">Pasajero</th>
-                            <th class="col-fe-tiempo">Fecha</th>
+                            <th class="col-fe-tiempo">Fecha.</th>
                             <th class="col-tiempo">Hora</th>
                             <th class="col-direccion">Origen</th>
                             <th class="col-puntos-paso">Puntos de Paso</th>
@@ -1240,7 +1242,7 @@ $viajes = obtenerViajesFiltrados($filtro_estado);
                                     </td>
 
                                     <td class="col-fe-tiempo" style="font-weight:bold; font-size:13px; text-align:center;">
-                                        <?= date('d-m', strtotime($v['fecha'])) ?>
+                                        <?= date('d/m/Y', strtotime($v['fecha'])) ?>
                                     </td>
 
                                     <td class="col-tiempo" style="font-weight:bold; font-size:13px; text-align:center;">

@@ -467,7 +467,7 @@ $nombre_completo = $row['nom_apellido'] ?? '';
                     <span class="tooltip-text">Abrir el panel de mensajería para comunicarse con los móviles en línea.</span>
                 </a>
 
-               
+
             </div>
 
             <!-- ===== COLUMNA: MONITOREO ===== -->
@@ -554,9 +554,37 @@ $nombre_completo = $row['nom_apellido'] ?? '';
                 </a>
             </div>
 
+            <!-- ===== COLUMNA: COSAS A TERMINAR ===== -->
+            <div class="columna">
+                <div class="categoria"><i class="fas fa-screwdriver-wrench"></i> Cosas a Terminar</div>
+
+                <a href="" target="_blank" class="tarjeta">
+                    <i class="fas fa-comments"></i>
+                    <span class="titulo">TERMINAR VIAJES CON PUNTOS DE PASO</span>
+                    <span class="link-externo">🔗</span>
+
+                </a>
+
+
+                <a href="../php/limpiar_inactivos.php" target="_blank" class="tarjeta">
+                    <i class="fas fa-broom"></i>
+                    <span class="titulo">LIMPIAR INACTIVOS</span>
+                    <span class="link-externo">🔗</span>
+                </a>
+
+                <a href="#" class="tarjeta">
+                    <i class="fas fa-mobile-screen"></i>
+                    <span class="titulo">PROBAR CIERRE FORZADO</span>
+                    <span class="tooltip-text">Verificar que el móvil desaparezca de la lista en 5-15 min tras forzar cierre.</span>
+                </a>
+
+
+            </div>
+
         </div>
 
     </div>
+
 
     <!-- ============================================================
     RELOJ DIGITAL

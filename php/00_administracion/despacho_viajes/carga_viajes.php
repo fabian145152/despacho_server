@@ -54,7 +54,19 @@ if (isset($_POST['guardar'])) {
     $_POST['estado'] = $estado;
 
     // Guardar el viaje
-    guardarViaje($_POST);
+    $viajeId = guardarViaje($_POST);
+
+    $tipoRepeticion = $_POST['repetir_tipo'] ?? '';
+    $diasRepeticion = '';
+    if ($tipoRepeticion === 'personalizado' && !empty($_POST['repetir_dias'])) {
+        $diasRepeticion = implode(',', $_POST['repetir_dias']);
+    }
+    $fechaHasta = $_POST['repetir_hasta'] ?? '';
+
+    if ($tipoRepeticion !== '' && $fechaHasta !== '' && $viajeId) {
+        generarViajesRepetidos($viajeId, $tipoRepeticion, $diasRepeticion, $fechaHasta);
+    }
+
     header("Location: lista_viajes.php");
     exit;
 }
@@ -108,6 +120,20 @@ if ($viaje && !empty($viaje['asignado_a'])) {
     <link rel="stylesheet" href="../../../css/carga_viajes.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="carga_viajes.js" defer></script>
+    <script>
+        function toggleRepeticion() {
+            var tipo = document.getElementById('repetir_tipo').value;
+            var cont = document.getElementById('repeticion_opciones');
+            var dias = document.getElementById('dias_personalizados');
+
+            if (tipo === '') {
+                cont.style.display = 'none';
+            } else {
+                cont.style.display = 'block';
+                dias.style.display = (tipo === 'personalizado') ? 'block' : 'none';
+            }
+        }
+    </script>
 
     <style>
         /* CONTENEDOR */
@@ -954,6 +980,73 @@ if ($viaje && !empty($viaje['asignado_a'])) {
             return true;
         }
 
+        function confirmarRepeticion() {
+            const tipo = document.getElementById('repetir_tipo')?.value || '';
+            const fechaHasta = document.getElementById('repetir_hasta')?.value || '';
+            const fechaInicioStr = document.getElementById('fecha')?.value || '';
+            const estado = document.getElementById('estado_oculto')?.value || '';
+
+            // Si no hay repetición, no hay nada que confirmar
+            if (!tipo || !fechaHasta || !fechaInicioStr) return true;
+
+            // Si el viaje no está en estado Diferido (por ejemplo Pendiente/inmediato),
+            // las copias igual se generan como Diferido. Igual mostramos la advertencia.
+            const inicio = new Date(fechaInicioStr + 'T00:00:00');
+            const fin = new Date(fechaHasta + 'T23:59:59');
+
+            if (isNaN(inicio) || isNaN(fin) || fin <= inicio) {
+                alert("❌ La fecha 'Repetir hasta' debe ser posterior a la fecha del viaje.");
+                return false;
+            }
+
+            // Días personalizados
+            let diasPersonalizados = [];
+            if (tipo === 'personalizado') {
+                diasPersonalizados = Array.from(document.querySelectorAll('input[name="repetir_dias[]"]:checked'))
+                    .map(c => parseInt(c.value, 10));
+                if (diasPersonalizados.length === 0) {
+                    alert("❌ Seleccioná al menos un día para la repetición personalizada.");
+                    return false;
+                }
+            }
+
+            // Contar días que coinciden (empezando desde el día siguiente a fechaInicio)
+            let contador = 0;
+            const cursor = new Date(inicio);
+            cursor.setDate(cursor.getDate() + 1); // arranca al día siguiente
+
+            while (cursor <= fin) {
+                const diaSemana = cursor.getDay() === 0 ? 7 : cursor.getDay(); // 1=Lunes ... 7=Domingo
+                let coincide = false;
+
+                switch (tipo) {
+                    case 'todos':
+                        coincide = true;
+                        break;
+                    case 'lv':
+                        coincide = (diaSemana >= 1 && diaSemana <= 5);
+                        break;
+                    case 'finde':
+                        coincide = (diaSemana === 6 || diaSemana === 7);
+                        break;
+                    case 'personalizado':
+                        coincide = diasPersonalizados.includes(diaSemana);
+                        break;
+                }
+
+                if (coincide) contador++;
+                cursor.setDate(cursor.getDate() + 1);
+            }
+
+            if (contador === 0) {
+                alert("⚠️ Con la configuración elegida no se generará ningún viaje repetido en el rango de fechas.");
+                return false;
+            }
+
+            const mensaje = `Se guardará el viaje y se generarán ${contador} viaje(s) repetido(s) en estado Diferido.\n\n¿Deseás continuar?`;
+            return confirm(mensaje);
+        }
+
         // ================= INICIALIZACIÓN =================
         document.addEventListener("DOMContentLoaded", function() {
             console.log('🚀 Inicializando carga_viajes.php');
@@ -1073,7 +1166,7 @@ if ($viaje && !empty($viaje['asignado_a'])) {
                 </a>
             </div>
 
-            <form method="POST" class="form-2cols" onsubmit="return validarFormulario()">
+            <form method="POST" class="form-2cols" onsubmit="return validarFormulario() && confirmarRepeticion()">
                 <input type="hidden" name="id" value="<?= $viaje['id'] ?? '' ?>">
 
                 <!-- ================= COLUMNA IZQUIERDA ================= -->
@@ -1278,6 +1371,40 @@ if ($viaje && !empty($viaje['asignado_a'])) {
                         <input type="time" name="hora" id="hora"
                             value="<?= isset($viaje['hora']) ? substr($viaje['hora'], 0, 5) : date('H:i') ?>">
                     </div>
+
+                    <!-- ------VIAJES REPETITIVOS--------- -->
+                    <!-- 🔁 REPETICIÓN DE VIAJE -->
+                    <div class="form-group">
+                        <label>🔁 Repetir viaje</label>
+                        <select id="repetir_tipo" name="repetir_tipo" onchange="toggleRepeticion()">
+                            <option value="">No repetir</option>
+                            <option value="todos">Todos los días</option>
+                            <option value="lv">Lunes a Viernes</option>
+                            <option value="finde">Fines de semana (Sáb y Dom)</option>
+                            <option value="personalizado">Personalizado</option>
+                        </select>
+                    </div>
+
+                    <div id="repeticion_opciones" style="display:none; margin-top:10px;">
+                        <div id="dias_personalizados" style="display:none;">
+                            <label>Días:</label><br>
+                            <label><input type="checkbox" name="repetir_dias[]" value="1"> Lunes</label>
+                            <label><input type="checkbox" name="repetir_dias[]" value="2"> Martes</label>
+                            <label><input type="checkbox" name="repetir_dias[]" value="3"> Miércoles</label>
+                            <label><input type="checkbox" name="repetir_dias[]" value="4"> Jueves</label>
+                            <label><input type="checkbox" name="repetir_dias[]" value="5"> Viernes</label>
+                            <label><input type="checkbox" name="repetir_dias[]" value="6"> Sábado</label>
+                            <label><input type="checkbox" name="repetir_dias[]" value="7"> Domingo</label>
+                        </div>
+                        <div>
+                            <label>Repetir hasta:</label>
+                            <input type="date" id="repetir_hasta" name="repetir_hasta">
+                            <small>Podés elegir una fecha dentro de semanas o meses.</small>
+                        </div>
+                    </div>
+
+                    <!--                                                                       -->
+
 
                     <div class="form-group">
                         <label>🚗 Categoría de Móvil</label>
